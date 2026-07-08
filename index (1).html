@@ -1,0 +1,409 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Календарь встреч — LD Lattee</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel-2:#1e222b; --line:#2a2f3a;
+    --text:#e8eaed; --muted:#9aa3b2; --accent:#6c8cff; --accent-2:#8b5cf6;
+    --ok:#34d399; --warn:#fbbf24; --danger:#f87171; --chip:#252a35;
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg:#f4f5f7; --panel:#ffffff; --panel-2:#f7f8fa; --line:#e5e7eb;
+      --text:#111827; --muted:#6b7280; --accent:#3b5bff; --accent-2:#7c3aed;
+      --chip:#eef1f6;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;
+    background:var(--bg); color:var(--text); padding:24px;
+  }
+  .wrap{max-width:1080px; margin:0 auto}
+  header.top{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px}
+  .logo{font-weight:700; font-size:20px; letter-spacing:.2px}
+  .logo span{color:var(--accent)}
+  .sub{color:var(--muted); font-size:13px}
+  .who{margin-left:auto; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted)}
+  select,input,textarea,button{font:inherit; color:inherit}
+  select,input,textarea{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:10px; padding:9px 11px; width:100%;
+  }
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent); outline-offset:0; border-color:transparent}
+  .grid{display:grid; grid-template-columns:340px 1fr; gap:18px}
+  @media (max-width:860px){ .grid{grid-template-columns:1fr} }
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px}
+  .card h2{margin:0 0 14px; font-size:15px; letter-spacing:.3px; text-transform:uppercase; color:var(--muted)}
+  .field{margin-bottom:12px}
+  .field label{display:block; font-size:12px; color:var(--muted); margin-bottom:5px}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .participants{display:flex; flex-wrap:wrap; gap:7px; max-height:150px; overflow:auto; padding:2px}
+  .pchip{
+    display:inline-flex; align-items:center; gap:6px; background:var(--chip);
+    border:1px solid var(--line); border-radius:999px; padding:6px 11px; font-size:13px; cursor:pointer; user-select:none;
+  }
+  .pchip input{width:auto; margin:0}
+  .pchip.active{background:color-mix(in srgb,var(--accent) 22%,transparent); border-color:var(--accent)}
+  button.primary{
+    background:linear-gradient(180deg,var(--accent),var(--accent-2)); border:none; color:#fff;
+    border-radius:11px; padding:11px 14px; font-weight:600; cursor:pointer; width:100%;
+  }
+  button.primary:hover{filter:brightness(1.06)}
+  button.ghost{background:transparent; border:1px solid var(--line); border-radius:10px; padding:7px 11px; cursor:pointer}
+  button.ghost:hover{background:var(--panel-2)}
+  .msg{margin-top:10px; font-size:13px; border-radius:10px; padding:10px 12px; display:none}
+  .msg.err{display:block; background:color-mix(in srgb,var(--danger) 15%,transparent); border:1px solid var(--danger); color:var(--text)}
+  .msg.ok{display:block; background:color-mix(in srgb,var(--ok) 15%,transparent); border:1px solid var(--ok); color:var(--text)}
+  .toolbar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px}
+  .seg{display:inline-flex; background:var(--panel-2); border:1px solid var(--line); border-radius:10px; overflow:hidden}
+  .seg button{background:transparent; border:none; padding:8px 14px; cursor:pointer; color:var(--muted)}
+  .seg button.active{background:var(--accent); color:#fff}
+  .navbtns{display:inline-flex; gap:6px; align-items:center}
+  .rangelabel{font-weight:600; min-width:210px; text-align:center}
+  .filter{margin-left:auto; min-width:180px; width:auto}
+  .day{margin-bottom:16px}
+  .dayhead{font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; margin:0 0 8px; padding-bottom:6px; border-bottom:1px solid var(--line)}
+  .dayhead.today{color:var(--accent)}
+  .meeting{
+    display:flex; gap:12px; align-items:flex-start; background:var(--panel-2);
+    border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:12px; padding:11px 13px; margin-bottom:8px;
+  }
+  .time{font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; min-width:104px}
+  .time small{display:block; color:var(--muted); font-weight:400; font-size:11px}
+  .mbody{flex:1; min-width:0}
+  .mtitle{font-weight:600}
+  .mppl{color:var(--muted); font-size:13px; margin-top:2px}
+  .mnote{color:var(--muted); font-size:12px; margin-top:4px; font-style:italic}
+  .mmeta{color:var(--muted); font-size:11px; margin-top:4px}
+  .del{background:transparent; border:none; color:var(--muted); cursor:pointer; font-size:16px; line-height:1; padding:4px}
+  .del:hover{color:var(--danger)}
+  .empty{color:var(--muted); text-align:center; padding:30px; border:1px dashed var(--line); border-radius:12px}
+  .hint{color:var(--muted); font-size:12px; margin-top:6px}
+  .addppl{display:flex; gap:6px; margin-top:8px}
+  .addppl input{flex:1}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="logo">LD Lattee · <span>Календарь встреч</span></div>
+      <div class="sub">Общий календарь команды — видно, кто с кем и когда встречается</div>
+    </div>
+    <div class="who">
+      я&nbsp;—
+      <select id="me" style="width:auto"></select>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- ЛЕВАЯ КОЛОНКА: форма добавления -->
+    <section class="card">
+      <h2>Добавить встречу</h2>
+      <div class="field">
+        <label>Название</label>
+        <input id="f_title" placeholder="Напр. Ревью карточек WB">
+      </div>
+      <div class="field">
+        <label>Дата</label>
+        <input id="f_date" type="date">
+      </div>
+      <div class="row2 field">
+        <div>
+          <label>Начало</label>
+          <input id="f_start" type="time" value="10:00" step="300">
+        </div>
+        <div>
+          <label>Конец</label>
+          <input id="f_end" type="time" value="10:30" step="300">
+        </div>
+      </div>
+      <div class="field">
+        <label>Участники (кто с кем) — минимум 2</label>
+        <div id="f_participants" class="participants"></div>
+        <div class="addppl">
+          <input id="f_newperson" placeholder="Добавить сотрудника…">
+          <button class="ghost" id="addPerson">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Заметка (необязательно)</label>
+        <textarea id="f_note" rows="2" placeholder="Повестка, ссылка на созвон…"></textarea>
+      </div>
+      <button class="primary" id="save">Забронировать слот</button>
+      <div id="msg" class="msg"></div>
+      <div class="hint">Слот не сохранится, если у любого участника уже есть встреча, пересекающаяся по времени.</div>
+    </section>
+
+    <!-- ПРАВАЯ КОЛОНКА: просмотр -->
+    <section class="card">
+      <div class="toolbar">
+        <div class="seg" id="viewSeg">
+          <button data-view="day" class="active">День</button>
+          <button data-view="week">Неделя</button>
+        </div>
+        <div class="navbtns">
+          <button class="ghost" id="prev">‹</button>
+          <button class="ghost" id="today">Сегодня</button>
+          <button class="ghost" id="next">›</button>
+        </div>
+        <div class="rangelabel" id="rangeLabel"></div>
+        <select class="filter" id="filter">
+          <option value="">Все сотрудники</option>
+        </select>
+      </div>
+      <div id="list"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   Календарь встреч — многопользовательская версия на Supabase.
+   Данные лежат в облачной БД (таблица meetings), поэтому встречи ВСЕХ
+   сотрудников видны у любого, кто открыл инструмент. Проверка конфликтов
+   выполняется атомарно в SQL-функции create_meeting на стороне БД
+   (чтобы два человека не заняли один слот одновременно).
+   ========================================================================= */
+
+// ==== НАСТРОЙКА SUPABASE: подставь свои значения (Project Settings → API) ====
+const SUPABASE_URL = "https://wgevgaedcemntmlgghdm.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_O2l5QwcArK3mbex22KIjwA_cMfwBXlQ";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const SEED_PEOPLE = [
+  'Аня Дизайн','Марк Продакшн','Лена Контент','Игорь Маркетинг',
+  'Соня Закупки','Дима Аналитика','Катя Фото','Паша Логистика'
+];
+
+/* ---- кеш встреч в памяти (перечитываем из БД после каждого изменения) ---- */
+let MEETINGS_CACHE = [];
+
+/* ---- storage: теперь через Supabase ---- */
+// Загрузить все встречи из БД в кеш
+async function refreshMeetings(){
+  const { data, error } = await sb.from('meetings')
+    .select('*').order('date').order('start_time');
+  if (error){ console.error(error); return; }
+  // приводим к формату UI: start/end вместо start_time/end_time
+  MEETINGS_CACHE = (data||[]).map(m => ({
+    id:m.id, title:m.title, date:m.date,
+    start:m.start_time, end:m.end_time,
+    participants:m.participants||[], note:m.note, createdBy:m.created_by
+  }));
+}
+// Синхронный доступ к кешу (render() остаётся как был)
+const loadMeetings = () => MEETINGS_CACHE;
+
+// Загрузить сотрудников из БД
+async function loadPeopleFromDB(){
+  const { data } = await sb.from('employees').select('name').order('name');
+  if (data && data.length) return data.map(r=>r.name);
+  return SEED_PEOPLE.slice();
+}
+
+/* ---- date helpers ---- */
+const pad = (n) => String(n).padStart(2,'0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseISO = (s) => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); };
+const toMin = (hhmm) => { const [h,m]=hhmm.split(':').map(Number); return h*60+m; };
+const RU_DAYS = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
+const RU_MON = ['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
+const fmtDay = (d) => `${RU_DAYS[d.getDay()]}, ${d.getDate()} ${RU_MON[d.getMonth()]}`;
+// понедельник как начало недели
+const startOfWeek = (d) => { const x=new Date(d); const wd=(x.getDay()+6)%7; x.setDate(x.getDate()-wd); return x; };
+const addDays = (d,n) => { const x=new Date(d); x.setDate(x.getDate()+n); return x; };
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---- state ---- */
+let people = SEED_PEOPLE.slice(); // заполнится из БД при старте
+let view = 'day';
+let cursor = new Date(); // опорная дата
+
+/* ---- elements ---- */
+const $ = (id) => document.getElementById(id);
+const meSel = $('me'), filterSel = $('filter'), partBox = $('f_participants');
+
+/* ---- init people-driven selects & chips ---- */
+function renderPeopleUI(){
+  // «я — …»
+  const meVal = meSel.value;
+  meSel.innerHTML = people.map(p=>`<option>${esc(p)}</option>`).join('');
+  if (people.includes(meVal)) meSel.value = meVal;
+
+  // фильтр
+  const fVal = filterSel.value;
+  filterSel.innerHTML = `<option value="">Все сотрудники</option>` +
+    people.map(p=>`<option>${esc(p)}</option>`).join('');
+  filterSel.value = fVal;
+
+  // чипы участников
+  const checked = new Set([...partBox.querySelectorAll('input:checked')].map(i=>i.value));
+  partBox.innerHTML = people.map(p=>{
+    const on = checked.has(p);
+    return `<label class="pchip ${on?'active':''}">
+      <input type="checkbox" value="${esc(p)}" ${on?'checked':''}> ${esc(p)}
+    </label>`;
+  }).join('');
+  partBox.querySelectorAll('input').forEach(inp=>{
+    inp.addEventListener('change', ()=> inp.closest('.pchip').classList.toggle('active', inp.checked));
+  });
+}
+const esc = (s)=> String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---- conflict detection ----
+   Возвращает список конфликтов для кандидата (по каждому участнику). */
+function findConflicts(cand){
+  const meetings = loadMeetings();
+  const cs = toMin(cand.start), ce = toMin(cand.end);
+  const out = [];
+  for (const m of meetings){
+    if (m.id === cand.id) continue;
+    if (m.date !== cand.date) continue;
+    const overlap = cs < toMin(m.end) && ce > toMin(m.start);
+    if (!overlap) continue;
+    const clash = m.participants.filter(p => cand.participants.includes(p));
+    if (clash.length) out.push({ meeting:m, people:clash });
+  }
+  return out;
+}
+
+/* ---- save (через Supabase RPC — проверка конфликтов на стороне БД) ---- */
+$('save').addEventListener('click', async ()=>{
+  const msg = $('msg'); msg.className='msg';
+  const title = $('f_title').value.trim();
+  const date = $('f_date').value;
+  const start = $('f_start').value;
+  const end = $('f_end').value;
+  const note = $('f_note').value.trim();
+  const participants = [...partBox.querySelectorAll('input:checked')].map(i=>i.value);
+
+  const fail = (t)=>{ msg.className='msg err'; msg.textContent=t; };
+
+  if (!title) return fail('Укажите название встречи.');
+  if (!date) return fail('Выберите дату.');
+  if (!start || !end) return fail('Укажите время начала и конца.');
+  if (toMin(end) <= toMin(start)) return fail('Конец встречи должен быть позже начала.');
+  if (participants.length < 2) return fail('Выберите минимум двух участников (кто с кем).');
+
+  $('save').disabled = true;
+  // Вызываем SQL-функцию: она атомарно проверяет конфликты и вставляет
+  const { data, error } = await sb.rpc('create_meeting', {
+    p_id: uid(),
+    p_title: title,
+    p_date: date,
+    p_start: start,
+    p_end: end,
+    p_participants: participants,
+    p_note: note,
+    p_created_by: meSel.value
+  });
+  $('save').disabled = false;
+
+  if (error){ return fail('Ошибка сети: ' + error.message); }
+  if (!data.success){
+    msg.className='msg err';
+    msg.textContent = data.error;   // "Слот занят: ... уже участвует..."
+    return;
+  }
+
+  await refreshMeetings();
+  msg.className='msg ok';
+  msg.textContent = 'Готово! Встреча добавлена в общий календарь.';
+  $('f_title').value=''; $('f_note').value='';
+  cursor = parseISO(date);
+  render();
+  setTimeout(()=>{ msg.className='msg'; }, 3500);
+});
+
+/* ---- add person (в БД) ---- */
+$('addPerson').addEventListener('click', async ()=>{
+  const inp = $('f_newperson');
+  const name = inp.value.trim();
+  if (!name) return;
+  if (!people.includes(name)){
+    await sb.from('employees').insert({ name });
+    people.push(name);
+    renderPeopleUI();
+  }
+  inp.value='';
+});
+$('f_newperson').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('addPerson').click(); }});
+
+/* ---- delete (из БД) ---- */
+async function deleteMeeting(id){
+  await sb.from('meetings').delete().eq('id', id);
+  await refreshMeetings();
+  render();
+}
+
+/* ---- view controls ---- */
+$('viewSeg').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  view = b.dataset.view;
+  [...$('viewSeg').children].forEach(x=>x.classList.toggle('active', x===b));
+  render();
+});
+$('prev').addEventListener('click', ()=>{ cursor = addDays(cursor, view==='day'?-1:-7); render(); });
+$('next').addEventListener('click', ()=>{ cursor = addDays(cursor, view==='day'? 1: 7); render(); });
+$('today').addEventListener('click', ()=>{ cursor = new Date(); render(); });
+filterSel.addEventListener('change', render);
+
+/* ---- render meeting card ---- */
+function meetingHTML(m){
+  return `<div class="meeting">
+    <div class="time">${m.start}–${m.end}</div>
+    <div class="mbody">
+      <div class="mtitle">${esc(m.title)}</div>
+      <div class="mppl">👥 ${m.participants.map(esc).join(' · ')}</div>
+      ${m.note?`<div class="mnote">${esc(m.note)}</div>`:''}
+      <div class="mmeta">добавил: ${esc(m.createdBy||'—')}</div>
+    </div>
+    <button class="del" title="Удалить" data-del="${m.id}">✕</button>
+  </div>`;
+}
+
+function dayBlock(date, meetings){
+  const key = iso(date);
+  const isToday = key === iso(new Date());
+  let items = meetings.filter(m=>m.date===key).sort((a,b)=>toMin(a.start)-toMin(b.start));
+  const f = filterSel.value;
+  if (f) items = items.filter(m=>m.participants.includes(f));
+  const head = `<div class="dayhead ${isToday?'today':''}">${fmtDay(date)}${isToday?' · сегодня':''}</div>`;
+  const body = items.length ? items.map(meetingHTML).join('')
+    : `<div class="empty">Нет встреч</div>`;
+  return `<div class="day">${head}${body}</div>`;
+}
+
+function render(){
+  const meetings = loadMeetings();
+  const list = $('list');
+  if (view==='day'){
+    $('rangeLabel').textContent = fmtDay(cursor);
+    list.innerHTML = dayBlock(cursor, meetings);
+  } else {
+    const s = startOfWeek(cursor), e = addDays(s,6);
+    $('rangeLabel').textContent = `${s.getDate()} ${RU_MON[s.getMonth()]} — ${e.getDate()} ${RU_MON[e.getMonth()]}`;
+    let html='';
+    for (let i=0;i<7;i++) html += dayBlock(addDays(s,i), meetings);
+    list.innerHTML = html;
+  }
+  list.querySelectorAll('[data-del]').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      if (confirm('Удалить встречу?')) deleteMeeting(b.dataset.del);
+    });
+  });
+}
+
+/* ---- boot (async: грузим сотрудников и встречи из БД) ---- */
+$('f_date').value = iso(new Date());
+(async function init(){
+  people = await loadPeopleFromDB();
+  await refreshMeetings();
+  renderPeopleUI();
+  render();
+})();
+</script>
